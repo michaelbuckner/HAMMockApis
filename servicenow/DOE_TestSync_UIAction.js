@@ -24,8 +24,8 @@ try {
         maxDevices: 10,
         maxAssets: 10,
         
-        // Filter for Chromebooks only
-        deviceFilter: 'operatingSystem eq \'ChromeOS\'',
+        // Filter for Chromebooks only (simplified filter format)
+        deviceFilter: 'ChromeOS',
         assetCategory: 'chromebook',
         
         // Select minimal fields for faster testing

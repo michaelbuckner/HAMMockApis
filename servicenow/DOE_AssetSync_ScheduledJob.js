@@ -34,8 +34,8 @@ try {
     
     // Configure sync options for scheduled run
     var syncOptions = {
-        // Sync all active Chromebooks
-        deviceFilter: 'operatingSystem eq \'ChromeOS\' and managementState eq \'managed\'',
+        // Sync all Chromebooks (simplified filter format)
+        deviceFilter: 'ChromeOS',
         
         // Reasonable batch size for scheduled runs
         maxDevices: 200,

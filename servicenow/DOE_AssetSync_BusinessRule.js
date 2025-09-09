@@ -27,8 +27,8 @@
         
         // Configure sync options
         var syncOptions = {
-            // Filter for specific device types (optional)
-            deviceFilter: 'operatingSystem eq \'ChromeOS\'', // Only sync Chromebooks
+            // Filter for specific device types (simplified filter format)
+            deviceFilter: 'ChromeOS', // Only sync Chromebooks
             
             // Limit number of devices for testing
             maxDevices: 50,
