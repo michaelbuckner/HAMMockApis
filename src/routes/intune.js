@@ -7,6 +7,7 @@ const router = express.Router();
 
 // Load ASN CSV data for realistic device information
 let asnDevices = [];
+let mockDevices = [];
 
 // Load CSV data on startup
 const csvPath = path.join(__dirname, '../../NYC_Chromebook_ASN_Import_350K.csv');
@@ -31,7 +32,13 @@ if (fs.existsSync(csvPath)) {
     })
     .on('end', () => {
       console.log(`Loaded ${asnDevices.length} devices from ASN CSV`);
+      // Generate mock devices AFTER CSV is loaded
+      mockDevices = generateMockDevices();
+      console.log(`Generated ${mockDevices.length} mock devices`);
     });
+} else {
+  // Generate mock devices without ASN data if CSV doesn't exist
+  mockDevices = generateMockDevices();
 }
 
 // Enhanced mock devices based on Microsoft Graph API structure + ASN data
@@ -350,8 +357,7 @@ function getProcessorArch(deviceType) {
   return archs[deviceType] || 'x64';
 }
 
-// Generate mock devices
-const mockDevices = generateMockDevices();
+// Mock devices are now generated asynchronously after CSV load
 
 // Microsoft Graph API compatible routes
 

@@ -7,6 +7,7 @@ const router = express.Router();
 
 // Load ASN CSV data for realistic asset information
 let asnAssets = [];
+let mockDeviceHubAssets = [];
 
 // Load CSV data on startup
 const csvPath = path.join(__dirname, '../../NYC_Chromebook_ASN_Import_350K.csv');
@@ -37,7 +38,13 @@ if (fs.existsSync(csvPath)) {
     })
     .on('end', () => {
       console.log(`DeviceHub: Loaded ${asnAssets.length} assets from ASN CSV`);
+      // Generate mock assets AFTER CSV is loaded
+      mockDeviceHubAssets = generateDeviceHubAssets();
+      console.log(`DeviceHub: Generated ${mockDeviceHubAssets.length} mock assets`);
     });
+} else {
+  // Generate mock assets without ASN data if CSV doesn't exist
+  mockDeviceHubAssets = generateDeviceHubAssets();
 }
 
 // Enhanced asset data with comprehensive specifications
@@ -558,8 +565,7 @@ function getSpecsForDevice(type, model) {
   };
 }
 
-// Generate assets
-const mockDeviceHubAssets = generateDeviceHubAssets();
+// Mock assets are now generated asynchronously after CSV load
 
 // API Routes
 
