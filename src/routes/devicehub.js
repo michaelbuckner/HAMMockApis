@@ -54,7 +54,7 @@ const generateDeviceHubAssets = () => {
   ];
 
   // Generate assets from ASN data (Chromebooks)
-  for (let i = 0; i < Math.min(asnAssets.length, 100); i++) {
+  for (let i = 0; i < Math.min(asnAssets.length, 2000); i++) {
     const asnAsset = asnAssets[i];
     const assetId = `DH-${asnAsset.assetTag || String(i + 1).padStart(6, '0')}`;
     const deploymentDate = new Date(asnAsset.orderDate || '2024-01-15');

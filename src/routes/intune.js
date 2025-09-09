@@ -43,7 +43,7 @@ const generateMockDevices = () => {
   const managementStates = ['managed', 'retirePending', 'retireFailed', 'wipePending', 'wipeFailed', 'unhealthy'];
   
   // Generate devices from ASN data
-  for (let i = 0; i < Math.min(asnDevices.length, 100); i++) {
+  for (let i = 0; i < Math.min(asnDevices.length, 2000); i++) {
     const asnDevice = asnDevices[i];
     const deviceId = uuidv4();
     const enrolledDate = new Date(asnDevice.orderDate || '2024-01-15');
