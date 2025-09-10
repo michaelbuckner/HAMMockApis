@@ -87,3 +87,7 @@ jspm_packages/
 # OS
 .DS_Store
 Thumbs.db
+
+# Database files (too large for GitHub)
+doe_devices.db
+*.db
