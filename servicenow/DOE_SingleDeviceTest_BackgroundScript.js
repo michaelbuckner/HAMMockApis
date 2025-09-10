@@ -23,10 +23,10 @@
 // ============================================
 
 // Enter the serial number you want to test
-var SERIAL_NUMBER_TO_TEST = 'NYC-SN62992'; // Change this to your test serial number
+var SERIAL_NUMBER_TO_TEST = 'NYC-SN65467'; // Change this to your test serial number
 
 // Set to true to actually submit to IRE, false to just show what would be sent
-var SUBMIT_TO_IRE = false; // Set to true when you're ready to test IRE submission
+var SUBMIT_TO_IRE = true; // Set to true when you're ready to test IRE submission
 
 // ============================================
 // SCRIPT EXECUTION - DO NOT MODIFY BELOW

@@ -13,13 +13,13 @@ DOE_HardwareAssetIntegration.prototype = {
      * Initialize the integration class
      */
     initialize: function() {
-        // Configuration
-        this.HAMMOCK_API_BASE_URL = 'https://hammockapis.sliplane.app';
-        this.INTUNE_ENDPOINT = this.HAMMOCK_API_BASE_URL + '/api/intune/deviceManagement/managedDevices';
-        this.DEVICEHUB_ENDPOINT = this.HAMMOCK_API_BASE_URL + '/api/devicehub/assets';
+        // Configuration - Using local SQLite-powered APIs  
+        this.LOCAL_API_BASE_URL = 'http://localhost:3200';
+        this.INTUNE_ENDPOINT = this.LOCAL_API_BASE_URL + '/api/intune/deviceManagement/managedDevices';
+        this.DEVICEHUB_ENDPOINT = this.LOCAL_API_BASE_URL + '/api/devicehub/assets';
         
-        // ServiceNow IRE API endpoint
-        this.IRE_ENDPOINT = '/api/now/cmdb/instance';
+        // ServiceNow IRE API endpoint with SG-Intune discovery source
+        this.IRE_ENDPOINT = '/api/now/identifyreconcile?sysparm_data_source=SG-Intune';
         
         // Default timeout for REST calls
         this.TIMEOUT = 30000; // 30 seconds
@@ -320,18 +320,18 @@ DOE_HardwareAssetIntegration.prototype = {
             // Determine CI class based on device type
             var className = this._getCIClass(device, asset);
             
-            // Build the payload
+            // Build the payload - IRE requires internal_id field
             var payload = {
                 items: [{
                     className: className,
                     values: {},
-                    lookup: []
-                }],
-                relations: []
+                    internal_id: "1" // Required by IRE API
+                }]
             };
             
             var values = payload.items[0].values;
             
+            // Only use standard CMDB CI fields that definitely exist
             // Core identification fields
             if (device.serialNumber) {
                 values.serial_number = device.serialNumber;
@@ -341,13 +341,12 @@ DOE_HardwareAssetIntegration.prototype = {
                 values.name = device.deviceName;
             }
             
-            // Device information from Intune
+            // Standard CMDB fields - only populate if we have better data
             if (device.manufacturer) {
                 values.manufacturer = device.manufacturer;
             }
-            if (device.model) {
-                values.model_id = device.model;
-            }
+            // Skip model_id to avoid overwriting correct model information
+            
             if (device.operatingSystem) {
                 values.os = device.operatingSystem;
             }
@@ -355,69 +354,33 @@ DOE_HardwareAssetIntegration.prototype = {
                 values.os_version = device.osVersion;
             }
             
-            // Hardware specifications
+            // Hardware specifications from Intune
             if (device.physicalMemoryInBytes) {
-                values.ram = Math.round(device.physicalMemoryInBytes / (1024 * 1024 * 1024)) + ' GB';
+                var ramGB = Math.round(device.physicalMemoryInBytes / (1024 * 1024 * 1024));
+                values.ram = ramGB + ' GB';
             }
             if (device.totalStorageSpaceInBytes) {
-                values.disk_space = Math.round(device.totalStorageSpaceInBytes / (1024 * 1024 * 1024)) + ' GB';
+                var diskGB = Math.round(device.totalStorageSpaceInBytes / (1024 * 1024 * 1024));
+                values.disk_space = diskGB + ' GB';
             }
             
-            // Network information
+            // Network information (standard field)
             if (device.wiFiMacAddress) {
                 values.mac_address = device.wiFiMacAddress;
             }
             
-            // Management information
-            if (device.complianceState) {
-                values.compliance_state = device.complianceState;
-            }
-            if (device.managementState) {
-                values.install_status = this._mapManagementState(device.managementState);
+            // Asset tag from DeviceHub (if available)
+            if (asset && asset.assetTag) {
+                values.asset_tag = asset.assetTag;
             }
             
-            // Asset information from DeviceHub (if correlated)
-            if (asset) {
-                if (asset.assetTag) {
-                    values.asset_tag = asset.assetTag;
-                }
-                if (asset.purchaseInfo && asset.purchaseInfo.purchasePrice) {
-                    values.cost = asset.purchaseInfo.purchasePrice;
-                }
-                if (asset.purchaseInfo && asset.purchaseInfo.purchaseDate) {
-                    values.purchase_date = asset.purchaseInfo.purchaseDate;
-                }
-                if (asset.purchaseInfo && asset.purchaseInfo.warrantyExpiration) {
-                    values.warranty_expiration = asset.purchaseInfo.warrantyExpiration;
-                }
-                if (asset.location && asset.location.building) {
-                    values.location = asset.location.building;
-                }
-                if (asset.assignedTo && asset.assignedTo.name) {
-                    values.assigned_to = asset.assignedTo.name;
-                }
-                if (asset.assignedTo && asset.assignedTo.department) {
-                    values.department = asset.assignedTo.department;
-                }
-            }
+            // Set operational status (standard field)
+            values.operational_status = 1; // Use numeric value for choice field
             
-            // Enrollment and sync information
-            if (device.enrolledDateTime) {
-                values.first_discovered = device.enrolledDateTime;
-            }
-            if (device.lastSyncDateTime) {
-                values.last_discovered = device.lastSyncDateTime;
-            }
+            // Set discovery source to SG-Intune since we're mocking Intune
+            values.discovery_source = 'SG-Intune';
             
-            // Set operational status
-            values.operational_status = 'Operational';
-            
-            // Add lookup criteria for identification
-            if (device.serialNumber) {
-                payload.items[0].lookup.push({
-                    serial_number: device.serialNumber
-                });
-            }
+            // IRE uses values for identification, no separate lookup array needed
             
             return payload;
             
@@ -434,14 +397,22 @@ DOE_HardwareAssetIntegration.prototype = {
      */
     _submitToIRE: function(payload) {
         try {
+            var fullEndpoint = gs.getProperty('glide.servlet.uri') + this.IRE_ENDPOINT;
+            gs.info('[' + this.LOG_SOURCE + '] Submitting to IRE endpoint: ' + fullEndpoint);
+            
             var request = new sn_ws.RESTMessageV2();
-            request.setEndpoint(gs.getProperty('glide.servlet.uri') + this.IRE_ENDPOINT);
+            request.setEndpoint(fullEndpoint);
             request.setHttpMethod('POST');
             request.setRequestHeader('Accept', 'application/json');
             request.setRequestHeader('Content-Type', 'application/json');
+            // For background scripts, we need to impersonate a user with proper rights
+            // Option 1: Try with admin user (most common for system integrations)
+            request.setBasicAuth('admin', 'ezWdaI3Er$8iF0ZB');
             
-            // Use current user's credentials for internal API call
-            request.setBasicAuth(gs.getUserName(), gs.getSession().getToken());
+            // Option 2: Alternative - use integration user if configured
+            // var integrationUser = gs.getProperty('integration.user', 'admin');
+            // var integrationPass = gs.getProperty('integration.password', 'admin');
+            // request.setBasicAuth(integrationUser, integrationPass);
             
             request.setRequestBody(JSON.stringify(payload));
             
@@ -466,10 +437,10 @@ DOE_HardwareAssetIntegration.prototype = {
             }
             
         } catch (e) {
-            gs.error('[' + this.LOG_SOURCE + '] Error submitting to IRE: ' + e.message);
+            gs.error('[' + this.LOG_SOURCE + '] Error submitting to IRE: ' + e.message + ': ' + e.toString());
             return {
                 success: false,
-                error: e.message
+                error: e.toString()
             };
         }
     },

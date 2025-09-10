@@ -5,7 +5,15 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
+    "start:sqlite": "node src/server-sqlite.js",
     "dev": "node --watch src/server.js",
+    "dev:sqlite": "node --watch src/server-sqlite.js",
+    "create-db": "python3 create_database.py",
+    "docker:build": "docker build -f Dockerfile.multistage -t doe-mock-apis-sqlite .",
+    "docker:run": "docker run -d -p 3200:3200 --name doe-apis doe-mock-apis-sqlite",
+    "docker:compose": "docker-compose -f docker-compose.sqlite.yml up -d",
+    "docker:logs": "docker-compose -f docker-compose.sqlite.yml logs -f",
+    "docker:stop": "docker-compose -f docker-compose.sqlite.yml down",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "dependencies": {
@@ -13,7 +21,9 @@
     "cors": "^2.8.5",
     "morgan": "^1.10.0",
     "uuid": "^9.0.1",
-    "csv-parser": "^3.0.0"
+    "csv-parser": "^3.0.0",
+    "sqlite3": "^5.1.6",
+    "better-sqlite3": "^9.2.2"
   },
   "devDependencies": {
     "nodemon": "^3.0.1"

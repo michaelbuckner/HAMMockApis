@@ -1,0 +1,61 @@
+# Multi-stage Dockerfile for DOE Mock APIs with SQLite
+FROM node:18-alpine AS database-builder
+
+# Install Python for database creation
+RUN apk add --no-cache python3 py3-pip sqlite
+
+# Set working directory
+WORKDIR /app
+
+# Copy database creation files
+COPY create_database.py ./
+COPY NYC_Chromebook_ASN_Import_350K.csv ./
+
+# Create SQLite database from CSV
+RUN python3 create_database.py
+
+# Verify database was created correctly
+RUN sqlite3 doe_devices.db "SELECT COUNT(*) FROM devices;" && \
+    sqlite3 doe_devices.db "SELECT COUNT(*) FROM intune_devices;" && \
+    sqlite3 doe_devices.db "SELECT COUNT(*) FROM devicehub_assets;"
+
+# Production stage
+FROM node:18-alpine AS production
+
+# Install curl for health checks
+RUN apk add --no-cache curl
+
+# Set working directory
+WORKDIR /app
+
+# Copy package.json and package-lock.json
+COPY package*.json ./
+
+# Install production dependencies only
+RUN npm ci --omit=dev && npm cache clean --force
+
+# Copy application source code
+COPY src/ ./src/
+
+# Copy the pre-built database from builder stage
+COPY --from=database-builder /app/doe_devices.db ./
+
+# Create non-root user for security
+RUN addgroup -g 1001 -S nodejs && \
+    adduser -S nodeuser -u 1001 -G nodejs
+
+# Change ownership of app directory to nodeuser
+RUN chown -R nodeuser:nodejs /app
+
+# Switch to non-root user
+USER nodeuser
+
+# Expose port 3200
+EXPOSE 3200
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD curl -f http://localhost:3200/health || exit 1
+
+# Start the SQLite-powered application
+CMD ["node", "src/server-sqlite.js"]
