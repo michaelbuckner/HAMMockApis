@@ -22,8 +22,8 @@
 // CONFIGURATION - MODIFY THESE VALUES
 // ============================================
 
-// Enter the serial number you want to test
-var SERIAL_NUMBER_TO_TEST = 'NYC-SN65467'; // Change this to your test serial number
+// Enter the serial number you want to test (using one available in current production API)
+var SERIAL_NUMBER_TO_TEST = 'NYC-SN61135'; // Change this to your test serial number
 
 // Set to true to actually submit to IRE, false to just show what would be sent
 var SUBMIT_TO_IRE = true; // Set to true when you're ready to test IRE submission
@@ -214,6 +214,29 @@ try {
                         
                         if (ireResult.response) {
                             gs.info('  IRE Response: ' + JSON.stringify(ireResult.response, null, 2));
+                        }
+                        
+                        // Verify the CI was actually updated by checking the record
+                        var ciSysId = ireResult.response && ireResult.response.result && ireResult.response.result.items && ireResult.response.result.items[0] ? ireResult.response.result.items[0].sysId : null;
+                        if (ciSysId) {
+                            gs.info('');
+                            gs.info('Step 7: Verifying CI Update');
+                            gs.info('  Checking CI record: ' + ciSysId);
+                            
+                            var ciGr = new GlideRecord('cmdb_ci_computer');
+                            if (ciGr.get(ciSysId)) {
+                                gs.info('  Current CI Values:');
+                                gs.info('    Install Status: ' + ciGr.getValue('install_status') + ' (Display: ' + ciGr.getDisplayValue('install_status') + ')');
+                                gs.info('    RAM: ' + ciGr.getValue('ram') + ' MB');
+                                gs.info('    CPU Manufacturer: ' + ciGr.getValue('cpu_manufacturer'));
+                                gs.info('    CPU Name: ' + ciGr.getValue('cpu_name'));
+                                gs.info('    CPU Speed: ' + ciGr.getValue('cpu_speed') + ' MHz');
+                                gs.info('    CPU Count: ' + ciGr.getValue('cpu_count'));
+                                gs.info('    CPU Core Count: ' + ciGr.getValue('cpu_core_count'));
+                                gs.info('    Discovery Source: ' + ciGr.getDisplayValue('discovery_source'));
+                            } else {
+                                gs.error('  Could not retrieve CI record with sys_id: ' + ciSysId);
+                            }
                         }
                     } else {
                         gs.error('❌ IRE Submission Failed');

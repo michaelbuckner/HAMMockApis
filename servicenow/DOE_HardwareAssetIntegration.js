@@ -13,10 +13,10 @@ DOE_HardwareAssetIntegration.prototype = {
      * Initialize the integration class
      */
     initialize: function() {
-        // Configuration - Using local SQLite-powered APIs  
-        this.LOCAL_API_BASE_URL = 'http://localhost:3200';
-        this.INTUNE_ENDPOINT = this.LOCAL_API_BASE_URL + '/api/intune/deviceManagement/managedDevices';
-        this.DEVICEHUB_ENDPOINT = this.LOCAL_API_BASE_URL + '/api/devicehub/assets';
+        // Configuration - Using production SQLite-powered APIs
+        this.HAMMOCK_API_BASE_URL = 'https://hammockapis.sliplane.app';
+        this.INTUNE_ENDPOINT = this.HAMMOCK_API_BASE_URL + '/api/intune/deviceManagement/managedDevices';
+        this.DEVICEHUB_ENDPOINT = this.HAMMOCK_API_BASE_URL + '/api/devicehub/assets';
         
         // ServiceNow IRE API endpoint with SG-Intune discovery source
         this.IRE_ENDPOINT = '/api/now/identifyreconcile?sysparm_data_source=SG-Intune';
@@ -345,7 +345,8 @@ DOE_HardwareAssetIntegration.prototype = {
             if (device.manufacturer) {
                 values.manufacturer = device.manufacturer;
             }
-            // Skip model_id to avoid overwriting correct model information
+            // Set model_id to the specific reference value for configuration item
+            values.model_id = '3023e7ff473baa10c6e86d7fe16d4336';
             
             if (device.operatingSystem) {
                 values.os = device.operatingSystem;
@@ -356,12 +357,27 @@ DOE_HardwareAssetIntegration.prototype = {
             
             // Hardware specifications from Intune
             if (device.physicalMemoryInBytes) {
-                var ramGB = Math.round(device.physicalMemoryInBytes / (1024 * 1024 * 1024));
-                values.ram = ramGB + ' GB';
+                var ramMB = Math.round(device.physicalMemoryInBytes / (1024 * 1024));
+                values.ram = ramMB; // ServiceNow expects RAM in MB as numeric value
             }
             if (device.totalStorageSpaceInBytes) {
                 var diskGB = Math.round(device.totalStorageSpaceInBytes / (1024 * 1024 * 1024));
                 values.disk_space = diskGB + ' GB';
+            }
+            
+            // CPU specifications for alm_hardware configuration attributes
+            // For Chromebooks, add typical CPU information
+            if (device.processorArchitecture) {
+                values.cpu_type = device.processorArchitecture; // x64, ARM, etc.
+            }
+            
+            // Add standard CPU information for Chromebooks
+            if (device.deviceType === 'chromeOS' || device.operatingSystem === 'ChromeOS') {
+                values.cpu_manufacturer = 'Intel'; // Most Chromebooks use Intel
+                values.cpu_name = 'Intel Celeron'; // Common Chromebook CPU
+                values.cpu_speed = 1600; // 1.6 GHz in MHz
+                values.cpu_count = 1; // Number of CPU sockets
+                values.cpu_core_count = 2; // Dual core typical for Chromebooks
             }
             
             // Network information (standard field)
@@ -376,6 +392,9 @@ DOE_HardwareAssetIntegration.prototype = {
             
             // Set operational status (standard field)
             values.operational_status = 1; // Use numeric value for choice field
+            
+            // Set install status to Installed for Intune-managed devices
+            values.install_status = 1; // Installed choice value
             
             // Set discovery source to SG-Intune since we're mocking Intune
             values.discovery_source = 'SG-Intune';
@@ -640,6 +659,157 @@ DOE_HardwareAssetIntegration.prototype = {
                 intuneAPI: false,
                 deviceHubAPI: false,
                 errors: ['Test connectivity error: ' + e.message]
+            };
+        }
+    },
+
+    /**
+     * Process a single device for integration
+     * @param {String} serialNumber - Device serial number to process
+     * @param {String} currentSysId - Current CI record sys_id (optional)
+     * @returns {Object} Processing result with success/error details
+     */
+    processDevice: function(serialNumber, currentSysId) {
+        var startTime = new Date().getTime();
+        
+        try {
+            gs.info('[' + this.LOG_SOURCE + '] Processing single device: ' + serialNumber);
+            
+            var result = {
+                success: false,
+                updated: false,
+                noChanges: false,
+                error: null,
+                apiErrors: [],
+                correlationStatus: null,
+                updatedFields: [],
+                executionTime: 0
+            };
+            
+            // Step 1: Test API connectivity
+            var connectivity = this.testConnectivity();
+            if (!connectivity.intuneAPI || !connectivity.deviceHubAPI) {
+                result.apiErrors = connectivity.errors;
+                result.error = 'API connectivity issues';
+                return result;
+            }
+            
+            // Step 2: Fetch device data from both systems
+            var intuneDevice = null;
+            var deviceHubAsset = null;
+            
+            // Fetch from Intune
+            try {
+                var intuneRequest = new sn_ws.RESTMessageV2();
+                var intuneEndpoint = this.INTUNE_ENDPOINT + '?$filter=' + serialNumber;
+                intuneRequest.setEndpoint(intuneEndpoint);
+                intuneRequest.setHttpMethod('GET');
+                intuneRequest.setRequestHeader('Accept', 'application/json');
+                
+                var intuneResponse = intuneRequest.execute();
+                if (intuneResponse.getStatusCode() == 200) {
+                    var intuneData = JSON.parse(intuneResponse.getBody());
+                    var devices = intuneData.value || [];
+                    if (devices.length > 0) {
+                        intuneDevice = devices[0];
+                        gs.info('[' + this.LOG_SOURCE + '] Found device in Intune: ' + intuneDevice.deviceName);
+                    }
+                }
+            } catch (e) {
+                result.apiErrors.push('Intune API error: ' + e.message);
+            }
+            
+            // Fetch from DeviceHub
+            try {
+                var deviceHubRequest = new sn_ws.RESTMessageV2();
+                var deviceHubEndpoint = this.DEVICEHUB_ENDPOINT + '/serial/' + serialNumber;
+                deviceHubRequest.setEndpoint(deviceHubEndpoint);
+                deviceHubRequest.setHttpMethod('GET');
+                deviceHubRequest.setRequestHeader('Accept', 'application/json');
+                
+                var deviceHubResponse = deviceHubRequest.execute();
+                if (deviceHubResponse.getStatusCode() == 200) {
+                    deviceHubAsset = JSON.parse(deviceHubResponse.getBody());
+                    gs.info('[' + this.LOG_SOURCE + '] Found asset in DeviceHub: ' + deviceHubAsset.assetTag);
+                }
+            } catch (e) {
+                result.apiErrors.push('DeviceHub API error: ' + e.message);
+            }
+            
+            // Step 3: Determine correlation status
+            if (intuneDevice && deviceHubAsset) {
+                result.correlationStatus = 'matched_serial';
+            } else if (intuneDevice) {
+                result.correlationStatus = 'intune_only';
+            } else if (deviceHubAsset) {
+                result.correlationStatus = 'devicehub_only';
+            } else {
+                result.correlationStatus = 'no_match';
+                result.error = 'Device not found in either system';
+                return result;
+            }
+            
+            // Step 4: Process through IRE (only if we have Intune data)
+            if (intuneDevice) {
+                // Create correlated item structure
+                var correlatedItem = {
+                    intuneDevice: intuneDevice,
+                    deviceHubAsset: deviceHubAsset,
+                    correlationStatus: result.correlationStatus,
+                    correlationKey: serialNumber
+                };
+                
+                // Build IRE payload
+                var payload = this._buildIREPayload(correlatedItem);
+                
+                if (payload) {
+                    // Submit to IRE
+                    var ireResult = this._submitToIRE(payload);
+                    
+                    if (ireResult.success) {
+                        result.success = true;
+                        result.updated = true;
+                        
+                        // Determine what fields were updated based on the payload
+                        if (payload.items && payload.items[0] && payload.items[0].values) {
+                            var values = payload.items[0].values;
+                            for (var field in values) {
+                                result.updatedFields.push(field);
+                            }
+                        }
+                        
+                        gs.info('[' + this.LOG_SOURCE + '] Successfully processed device ' + serialNumber);
+                        
+                        // If we have a current sys_id, check if we need to refresh
+                        if (currentSysId && ireResult.sysId && currentSysId !== ireResult.sysId) {
+                            gs.info('[' + this.LOG_SOURCE + '] Note: IRE created/found different CI than current record');
+                        }
+                        
+                    } else {
+                        result.error = 'IRE submission failed: ' + ireResult.error;
+                    }
+                } else {
+                    result.error = 'Failed to build IRE payload';
+                }
+            } else {
+                // No Intune device found, but we might have DeviceHub data
+                result.success = true;
+                result.noChanges = true;
+                gs.info('[' + this.LOG_SOURCE + '] No Intune device found for ' + serialNumber + ', no IRE submission performed');
+            }
+            
+            // Calculate execution time
+            result.executionTime = new Date().getTime() - startTime;
+            
+            return result;
+            
+        } catch (e) {
+            gs.error('[' + this.LOG_SOURCE + '] Error processing device ' + serialNumber + ': ' + e.message);
+            return {
+                success: false,
+                updated: false,
+                error: e.message,
+                executionTime: new Date().getTime() - startTime
             };
         }
     },

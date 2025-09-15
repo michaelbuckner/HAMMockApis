@@ -1,0 +1,457 @@
+openapi: 3.0.3
+info:
+  title: DOE Mock APIs - SQLite Edition
+  version: 1.0.0
+  description: |
+    Mock Intune and DeviceHub APIs powered by a SQLite database.
+    Exposes endpoints for Intune managed devices and DeviceHub assets, plus health and index docs.
+servers:
+  - url: http://localhost:5000
+paths:
+  /:
+    get:
+      summary: API index
+      description: Basic API information and available endpoints.
+      responses:
+        '200':
+          description: Index information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndexResponse'
+
+  /health:
+    get:
+      summary: Health check
+      description: Returns service health and database record counts.
+      responses:
+        '200':
+          description: Health info
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /api/intune/deviceManagement/managedDevices:
+    get:
+      summary: List Intune managed devices
+      description: |
+        Returns Intune managed devices. Supports basic filtering by serial number via `$filter` and pagination via `$top` and `$skip`.
+      parameters:
+        - in: query
+          name: $filter
+          required: false
+          description: Serial number to filter by. Simple exact match.
+          allowReserved: true
+          schema:
+            type: string
+        - in: query
+          name: $top
+          required: false
+          description: Page size (default 100)
+          schema:
+            type: integer
+            minimum: 1
+            default: 100
+        - in: query
+          name: $skip
+          required: false
+          description: Offset for pagination (default 0)
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: A page of Intune devices
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedDevicesResponse'
+
+  /api/devicehub/assets:
+    get:
+      summary: List DeviceHub assets
+      description: Returns DeviceHub assets with simple pagination.
+      parameters:
+        - in: query
+          name: limit
+          required: false
+          description: Page size (default 100)
+          schema:
+            type: integer
+            minimum: 1
+            default: 100
+        - in: query
+          name: offset
+          required: false
+          description: Offset for pagination (default 0)
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: A page of DeviceHub assets
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceHubAssetsResponse'
+
+  /api/devicehub/assets/serial/{serial_number}:
+    get:
+      summary: Get DeviceHub asset by serial number
+      parameters:
+        - in: path
+          name: serial_number
+          required: true
+          description: Asset serial number
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Asset found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceHubAsset'
+        '404':
+          description: Asset not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                required: [error]
+
+components:
+  schemas:
+    IndexResponse:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        endpoints:
+          type: object
+          additionalProperties:
+            type: string
+        database:
+          type: object
+          properties:
+            file:
+              type: string
+            total_devices:
+              type: integer
+      required: [name, description, endpoints, database]
+
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+        database:
+          type: string
+        records:
+          type: object
+          properties:
+            devices:
+              type: integer
+            intune:
+              type: integer
+            devicehub:
+              type: integer
+          required: [devices, intune, devicehub]
+        endpoints:
+          type: object
+          properties:
+            intune:
+              type: string
+            devicehub:
+              type: string
+          required: [intune, devicehub]
+      required: [status, database, records, endpoints]
+
+    ManagedDevicesResponse:
+      type: object
+      properties:
+        "@odata.context":
+          type: string
+          description: OData context URL
+        value:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntuneDevice'
+      required: ["@odata.context", value]
+
+    IntuneDevice:
+      type: object
+      properties:
+        id:
+          type: integer
+        userId:
+          type: string
+          format: uuid
+        deviceName:
+          type: string
+        ownerType:
+          type: string
+        managedDeviceOwnerType:
+          type: string
+        managementState:
+          type: string
+        enrolledDateTime:
+          type: string
+          format: date-time
+        lastSyncDateTime:
+          type: string
+          format: date-time
+        complianceState:
+          type: string
+        jailBroken:
+          type: string
+          nullable: true
+        managementAgent:
+          type: string
+        osVersion:
+          type: string
+        easActivated:
+          type: boolean
+        easDeviceId:
+          type: string
+          format: uuid
+        easActivationDateTime:
+          type: string
+          format: date-time
+        aadRegistered:
+          type: boolean
+        azureADRegistered:
+          type: boolean
+        deviceEnrollmentType:
+          type: string
+        lostModeState:
+          type: string
+        activationLockBypassCode:
+          type: string
+          nullable: true
+        emailAddress:
+          type: string
+        azureActiveDirectoryDeviceId:
+          type: string
+          format: uuid
+        azureADDeviceId:
+          type: string
+          format: uuid
+        deviceRegistrationState:
+          type: string
+        deviceCategoryDisplayName:
+          type: string
+        isSupervised:
+          type: boolean
+        exchangeLastSuccessfulSyncDateTime:
+          type: string
+          format: date-time
+        exchangeAccessState:
+          type: string
+        exchangeAccessStateReason:
+          type: string
+        remoteAssistanceSessionUrl:
+          type: string
+          nullable: true
+        remoteAssistanceSessionErrorDetails:
+          type: string
+          nullable: true
+        isEncrypted:
+          type: boolean
+        userPrincipalName:
+          type: string
+        model:
+          type: string
+        manufacturer:
+          type: string
+        imei:
+          type: string
+          nullable: true
+        complianceGracePeriodExpirationDateTime:
+          type: string
+        serialNumber:
+          type: string
+        phoneNumber:
+          type: string
+          nullable: true
+        androidSecurityPatchLevel:
+          type: string
+          nullable: true
+        userDisplayName:
+          type: string
+        configurationManagerClientEnabledFeatures:
+          type: object
+          nullable: true
+        wiFiMacAddress:
+          type: string
+        deviceHealthAttestationState:
+          type: object
+          nullable: true
+        subscriberCarrier:
+          type: string
+          nullable: true
+        meid:
+          type: string
+          nullable: true
+        totalStorageSpaceInBytes:
+          type: integer
+          format: int64
+        freeStorageSpaceInBytes:
+          type: integer
+          format: int64
+        managedDeviceName:
+          type: string
+        partnerReportedThreatState:
+          type: string
+        retireAfterDateTime:
+          type: string
+        usersLoggedOn:
+          type: array
+          items:
+            type: string
+        preferMdmOverGroupPolicyAppliedDateTime:
+          type: string
+          format: date-time
+        autopilotEnrolled:
+          type: boolean
+        requireUserEnrollmentApproval:
+          type: boolean
+        managementCertificateExpirationDate:
+          type: string
+        iccid:
+          type: string
+          nullable: true
+        udid:
+          type: string
+          nullable: true
+        roleScopeTagIds:
+          type: array
+          items:
+            type: string
+        windowsActiveMalwareCount:
+          type: integer
+        windowsRemediatedMalwareCount:
+          type: integer
+        notes:
+          type: string
+          nullable: true
+        configurationManagerClientHealthState:
+          type: object
+          nullable: true
+        configurationManagerClientInformation:
+          type: object
+          nullable: true
+        ethernetMacAddress:
+          type: string
+        physicalMemoryInBytes:
+          type: integer
+          format: int64
+        processorArchitecture:
+          type: string
+        specificationVersion:
+          type: string
+          nullable: true
+        joinType:
+          type: string
+        skuFamily:
+          type: string
+          nullable: true
+        skuNumber:
+          type: string
+          nullable: true
+        managementFeatures:
+          type: string
+        chromeOSDeviceInfo:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChromeOSDeviceInfo'
+        operatingSystem:
+          type: string
+        deviceType:
+          type: string
+
+    ChromeOSDeviceInfo:
+      type: object
+      properties:
+        annotatedAssetId:
+          type: string
+        annotatedLocation:
+          type: string
+        annotatedUser:
+          type: string
+        lastSyncDateTime:
+          type: string
+          format: date-time
+        supportEndDateTime:
+          type: string
+          format: date-time
+      required: [annotatedAssetId, annotatedLocation, annotatedUser, lastSyncDateTime, supportEndDateTime]
+
+    DeviceHubAssetsResponse:
+      type: object
+      properties:
+        assets:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceHubAsset'
+        pagination:
+          type: object
+          properties:
+            limit:
+              type: integer
+            offset:
+              type: integer
+            count:
+              type: integer
+          required: [limit, offset, count]
+      required: [assets, pagination]
+
+    DeviceHubAsset:
+      type: object
+      properties:
+        assetId:
+          type: integer
+        assetTag:
+          type: string
+        manufacturer:
+          type: string
+        model:
+          type: string
+        category:
+          type: string
+        status:
+          type: string
+        location:
+          type: object
+          nullable: true
+          properties:
+            building:
+              type: string
+        assignedTo:
+          type: object
+          nullable: true
+          properties:
+            name:
+              type: string
+            department:
+              type: string
+        purchaseInfo:
+          type: object
+          properties:
+            purchasePrice:
+              type: number
+            purchaseDate:
+              type: string
+              format: date
+            warrantyExpiration:
+              type: string
+              format: date
+      required: [assetId, assetTag, manufacturer, model, category, status, purchaseInfo]
